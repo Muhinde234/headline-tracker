@@ -57,6 +57,14 @@ KINYARWANDA_STOP_WORDS = {
     "nyuma", "cyane", "harimo", "kimwe", "uburyo", "yavuze", "avuga", "yagize",
     "umwaka", "abantu", "muri", "naho", "bose", "yabo", "wabo", "bacu",
 }
+# Month and day names, in English and Kinyarwanda: they say when, not what.
+DATE_WORDS = {
+    "january", "february", "march", "april", "june", "july", "august", "september",
+    "october", "november", "december", "monday", "tuesday", "wednesday", "thursday",
+    "friday", "saturday", "sunday",
+    "mutarama", "gashyantare", "werurwe", "mata", "gicurasi", "kamena", "nyakanga",
+    "kanama", "nzeri", "ukwakira", "ugushyingo", "ukuboza",
+}
 
 
 def unique_stories(df):
@@ -100,6 +108,7 @@ def top_words(df, n=5):
         and word not in STOP_WORDS
         and word not in NEWS_STOP_WORDS
         and word not in KINYARWANDA_STOP_WORDS
+        and word not in DATE_WORDS
     )
     return counts.most_common(n)
 

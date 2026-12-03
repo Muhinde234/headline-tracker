@@ -15,22 +15,57 @@ from send_email import (
     build_subject, other_sites, top_words, topic_counts, unique_stories,
 )
 
-st.set_page_config(page_title="Rwanda Headlines Tracker", page_icon="📰", layout="wide")
+st.set_page_config(page_title="Rwanda Headlines Tracker", page_icon=":material/newspaper:", layout="wide")
 
 SITE_COLORS = ["#0B6E99", "#F2A900", "#2E7D32", "#6A1B9A"]
 CHART_HEIGHT = 360
 CHART_CONFIG = {"displayModeBar": False}  # hide Plotly's toolbar for a cleaner look
+NO_MATCH_MESSAGE = (
+    "No articles match **all** your filters together (dates, site, topic and search). "
+    "Remove one of them, for example clear the search box or the topic."
+)
+
+# Line icons from Lucide (https://lucide.dev, ISC licence): the inside of each 24 x 24 SVG.
+LUCIDE = {
+    "newspaper": '<path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/>',
+    "refresh": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    "lightbulb": '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+    "tag": '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    "clock": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    "list": '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+    "mail": '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+}
 
 CSS = """
 <style>
 .block-container {padding-top: 2rem;}
 .hero {border-left: 6px solid #0B6E99; padding: 0.3rem 0 0.3rem 1rem; margin-bottom: 1.2rem;}
-.hero-title {font-size: 2rem; font-weight: 700; color: #1F2933;}
+.hero-title {display: flex; align-items: center; gap: 0.6rem;
+             font-size: 2rem; font-weight: 700; color: #1F2933;}
 .hero-subtitle {color: #5F6B7A; margin: 0.2rem 0 0.5rem;}
-.pill {display: inline-block; padding: 0.15rem 0.75rem; border-radius: 999px;
-       background: #E6F1F7; color: #0B6E99; font-size: 0.85rem;}
+.pill {display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.75rem;
+       border-radius: 999px; background: #E6F1F7; color: #0B6E99; font-size: 0.85rem;}
+.section-title {display: flex; align-items: center; gap: 0.5rem; margin: 1.6rem 0 0.8rem;
+                font-size: 1.35rem; font-weight: 700; color: #1F2933;}
+.section-title.small {font-size: 1.15rem; margin-top: 0.2rem;}
 </style>
 """
+
+
+def icon(name, size=22, color=ACCENT):
+    """A Lucide line icon as inline SVG, in the given size and colour."""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 24 24" '
+        f'fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '
+        f'style="color:{color};flex-shrink:0">{LUCIDE[name]}</svg>'
+    )
+
+
+def section_title(text, icon_name, small=False):
+    """A section heading with a Lucide icon in front of it."""
+    css_class = "section-title small" if small else "section-title"
+    st.markdown(f'<div class="{css_class}">{icon(icon_name)}{text}</div>', unsafe_allow_html=True)
 
 
 @st.cache_data
@@ -79,14 +114,21 @@ def sidebar_filters(df):
 
     sites = st.sidebar.multiselect("News site", sorted(df["site"].unique()), placeholder="All sites")
     topics = st.sidebar.multiselect("Topic", [*TOPICS, "other"], placeholder="All topics")
-    keyword = st.sidebar.text_input("Search headlines and summaries", placeholder="e.g. coffee")
+    keyword = st.sidebar.text_input(
+        "Search", placeholder="e.g. bank, Burundi, music",
+        help="Looks in the headline, summary, topics, section, site and author. Not case-sensitive.",
+    )
+    return start, end, sites, topics, keyword.strip()
 
+
+def sidebar_footer(df, period):
+    """Under the filters: how many articles they keep, and where the data comes from."""
+    st.sidebar.markdown(f"**Showing {len(period)} of {len(df)} articles**")
     st.sidebar.divider()
     st.sidebar.caption(
         f"Sources: {', '.join(sorted(df['site'].unique()))} (RSS feeds). "
         "Only the headline, a short summary and the link are stored."
     )
-    return start, end, sites, topics, keyword.strip()
 
 
 def filter_choices(df, sites, topics, keyword):
@@ -97,8 +139,12 @@ def filter_choices(df, sites, topics, keyword):
     if topics:
         keep &= df["topics"].apply(matches_topics, chosen=topics)
     if keyword:
-        text = df["headline"].fillna("") + " " + df["summary"].fillna("")
-        keep &= text.str.contains(keyword, case=False, regex=False)
+        searchable = (
+            df["headline"].fillna("") + " " + df["summary"].fillna("") + " "
+            + df["topics"].apply(" ".join) + " " + df["section"].fillna("") + " "
+            + df["site"].fillna("") + " " + df["author"].fillna("")
+        )
+        keep &= searchable.str.contains(keyword, case=False, regex=False)
     return df[keep]
 
 
@@ -113,9 +159,9 @@ def show_header(df):
     latest = df["published"].max()
     st.markdown(
         f"""<div class="hero">
-<div class="hero-title">📰 Rwanda News Headlines Tracker</div>
+<div class="hero-title">{icon("newspaper", size=34)}Rwanda News Headlines Tracker</div>
 <div class="hero-subtitle">What Rwandan news sites are talking about, collected twice a day from their RSS feeds.</div>
-<span class="pill">Last updated: {latest:%a %d %b %Y, %H:%M} Kigali time</span>
+<span class="pill">{icon("refresh", size=14)}Last updated: {latest:%a %d %b %Y, %H:%M} Kigali time</span>
 </div>""",
         unsafe_allow_html=True,
     )
@@ -129,7 +175,8 @@ def show_kpis(period, chosen):
     previous_24h = ((published > now - timedelta(hours=48)) & (published <= now - timedelta(hours=24))).sum()
     stories = unique_stories(period)
     counts = topic_counts(stories)
-    top_topic = f"{counts.index[0].title()} ({counts.iloc[0]})" if len(counts) else "–"
+    top_topic = counts.index[0].title() if len(counts) else "–"
+    top_count = f"{counts.iloc[0]} stories" if len(counts) else None
 
     cards = st.columns(4)
     cards[0].metric(
@@ -137,7 +184,7 @@ def show_kpis(period, chosen):
         help=f"{len(stories)} different stories: a story told by several sites counts once.",
     )
     cards[1].metric("News sources", period["site"].nunique(), border=True)
-    cards[2].metric("Top topic", top_topic, border=True)
+    cards[2].metric("Top topic", top_topic, delta=top_count, delta_color="off", delta_arrow="off", border=True)
     cards[3].metric(
         "New in last 24 h", int(last_24h), delta=int(last_24h - previous_24h), border=True,
         help="The delta compares with the 24 hours before that.",
@@ -151,6 +198,11 @@ def style_chart(fig, title, x_title=None, y_title=None, legend=False):
         showlegend=legend, margin=dict(l=10, r=10, t=50, b=10),
         plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
     )
+    fig.update_traces(selector=dict(type="bar"), textangle=0, textposition="outside", cliponaxis=False)
+    # Leave room on the right of horizontal bars, so the labels next to them are not cut off.
+    widths = [value for trace in fig.data if trace.type == "bar" and trace.orientation == "h" for value in trace.x]
+    if widths:
+        fig.update_xaxes(range=[0, max(widths) * 1.25])
     return fig
 
 
@@ -168,7 +220,7 @@ def topic_chart(df):
         color=counts.index, color_discrete_map=TOPIC_COLORS,
         labels={"x": "Articles", "y": "Topic", "color": "Topic"},
     )
-    return style_chart(fig, "Articles per topic", "Number of articles")
+    return style_chart(fig, "Stories per topic", "Number of stories")
 
 
 def words_chart(df):
@@ -275,9 +327,10 @@ def show_key_findings(period):
         f"The most used words were **{words}**.",
     ]
     if repeats:
-        findings.append(f"**{repeats}** article(s) told a story another site had already published; each story is counted once.")
+        articles = "article" if repeats == 1 else "articles"
+        findings.append(f"**{repeats}** {articles} told a story another site had already published; each story is counted once.")
     with st.container(border=True):
-        st.markdown("#### 🔎 Key findings")
+        section_title("Key findings", "lightbulb", small=True)
         st.markdown("\n".join(f"- {finding}" for finding in findings))
 
 
@@ -288,12 +341,12 @@ def show_overview(period, chosen, start, end):
     """
     show_kpis(period, chosen)
     if period.empty:
-        st.info("No articles match these filters. Try a wider date range, another topic, or clear the search.")
+        st.info(NO_MATCH_MESSAGE, icon=":material/filter_alt_off:")
         return
     stories = unique_stories(period)
     show_key_findings(period)
 
-    st.subheader("What is the news about?")
+    section_title("What is the news about?", "tag")
     row = st.columns(2)
     show_chart(row[0], topic_chart(stories),
                "Longer bar = more stories. A story told by two sites counts once; "
@@ -302,14 +355,14 @@ def show_overview(period, chosen, start, end):
                "Words used most in headlines and summaries (English and Kinyarwanda), "
                "without common words like 'the', 'kandi' or 'Rwanda'.")
 
-    st.subheader("When is it published?")
+    section_title("When is it published?", "clock")
     row = st.columns(2)
     show_chart(row[0], daily_chart(stories, start, end),
                "Bar height = stories that day; colours show the topics. A story with two topics counts in both.")
     show_chart(row[1], hour_chart(period),
                "Dotted lines are our collection times (07:00 and 19:00). Each feed lists only its latest ~10 articles.")
 
-    st.subheader("Who publishes it?")
+    section_title("Who publishes it?", "globe")
     row = st.columns(2)
     show_chart(row[0], site_chart(period), "Number of articles each news site published in this period.")
     show_chart(row[1], section_chart(period), "The section the site itself put the article in (e.g. Business, Regional).")
@@ -320,7 +373,7 @@ def show_overview(period, chosen, start, end):
 def show_explorer(period):
     """The Explore tab: a searchable table, a CSV download and headlines by topic."""
     if period.empty:
-        st.info("No articles match these filters.")
+        st.info(NO_MATCH_MESSAGE, icon=":material/filter_alt_off:")
         return
     st.caption(f"{len(period)} articles, newest first. Click a column name to sort.")
     st.dataframe(
@@ -343,11 +396,11 @@ def show_explorer(period):
     )
     csv = period.assign(topics=period["topics"].apply(";".join)).to_csv(index=False)
     st.download_button(
-        "⬇ Download these articles (CSV)", csv.encode("utf-8-sig"),
+        "Download these articles (CSV)", csv.encode("utf-8-sig"), icon=":material/download:",
         file_name="headlines_filtered.csv", mime="text/csv",
     )
 
-    st.subheader("Headlines by topic")
+    section_title("Headlines by topic", "list")
     stories = unique_stories(period)
     also = other_sites(period)
     for topic, count in topic_counts(stories).items():
@@ -388,9 +441,12 @@ def main():
     start, end, sites, topics, keyword = sidebar_filters(df)
     chosen = filter_choices(df, sites, topics, keyword)
     period = filter_dates(chosen, start, end)
+    sidebar_footer(df, period)
 
     show_header(df)
-    overview, explore, email = st.tabs(["Overview", "Explore", "Weekly email preview"])
+    overview, explore, email = st.tabs([
+        ":material/dashboard: Overview", ":material/table_view: Explore", ":material/mail: Weekly email preview",
+    ])
     with overview:
         show_overview(period, chosen, start, end)
     with explore:
