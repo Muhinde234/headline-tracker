@@ -10,6 +10,7 @@ import smtplib
 from collections import Counter
 from datetime import datetime, timedelta
 from email.message import EmailMessage
+from html import escape
 from pathlib import Path
 
 import pandas as pd
@@ -18,6 +19,19 @@ from dotenv import load_dotenv
 from collect import KIGALI, PARQUET_PATH
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+
+ACCENT = "#0B6E99"
+# One fixed colour per topic, used by the HTML email and the dashboard.
+TOPIC_COLORS = {
+    "agriculture": "#2E7D32",
+    "health": "#C62828",
+    "education": "#6A1B9A",
+    "economy": "#0B6E99",
+    "sport": "#EF6C00",
+    "politics": "#455A64",
+    "culture": "#AD1457",
+    "other": "#9E9E9E",
+}
 
 # Common English words that say nothing about the topic of the news.
 STOP_WORDS = {
@@ -99,8 +113,78 @@ def build_email_body(df, start, end):
     return "\n".join(lines)
 
 
-def send_email(subject, body):
-    """Send the report through Gmail, with the address and app password from .env."""
+def build_subject(df, start, end):
+    """The email subject line, e.g. 'Rwanda headlines: 20 articles, 26 Nov to 03 Dec 2026'."""
+    return f"Rwanda headlines: {len(df)} articles, {start:%d %b} to {end:%d %b %Y}"
+
+
+def html_heading(text):
+    """A small section title for the HTML email."""
+    return (
+        f'<h3 style="font-size:15px;text-transform:uppercase;letter-spacing:.05em;'
+        f'color:#5F6B7A;margin:24px 0 10px;">{text}</h3>'
+    )
+
+
+def build_email_html(df, start, end):
+    """Build the same report as build_email_body, as HTML with inline styles for email apps."""
+    parts = [
+        '<div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:auto;color:#1F2933;">',
+        f'<div style="background:{ACCENT};color:#ffffff;padding:20px 24px;border-radius:8px 8px 0 0;">',
+        '<div style="font-size:20px;font-weight:bold;">Rwanda news headlines: weekly report</div>',
+        f'<div style="opacity:.85;margin-top:4px;">{start:%a %d %b %Y} to {end:%a %d %b %Y} (Kigali time)</div>',
+        "</div>",
+        '<div style="border:1px solid #E3E8EE;border-top:none;padding:8px 24px 20px;border-radius:0 0 8px 8px;">',
+        f'<p><b>{len(df)}</b> articles from <b>{df["site"].nunique()}</b> news site(s).</p>',
+    ]
+    if df.empty:
+        parts.append("<p>No articles were collected in this period.</p></div></div>")
+        return "".join(parts)
+
+    counts = topic_counts(df)
+    parts.append(html_heading("Articles per topic"))
+    parts.append('<table style="width:100%;border-collapse:collapse;">')
+    for topic, count in counts.items():
+        width = round(100 * count / counts.max())
+        color = TOPIC_COLORS.get(topic, ACCENT)
+        parts.append(
+            f'<tr><td style="width:110px;padding:4px 0;">{topic.title()}</td>'
+            '<td style="padding:4px 10px;"><div style="background:#F0F3F6;border-radius:4px;">'
+            f'<div style="width:{width}%;background:{color};height:12px;border-radius:4px;"></div></div></td>'
+            f'<td style="width:36px;text-align:right;font-weight:bold;">{count}</td></tr>'
+        )
+    parts.append("</table>")
+
+    parts.append(html_heading("Top 5 words"))
+    for word, count in top_words(df):
+        parts.append(
+            '<span style="display:inline-block;background:#E6F1F7;color:#0B6E99;border-radius:999px;'
+            f'padding:4px 12px;margin:0 6px 6px 0;">{escape(word)} <b>{count}</b></span>'
+        )
+
+    parts.append(html_heading("Headlines by topic"))
+    for topic in counts.index:
+        color = TOPIC_COLORS.get(topic, ACCENT)
+        parts.append(
+            f'<div style="border-left:4px solid {color};padding-left:12px;margin:16px 0;">'
+            f'<div style="font-weight:bold;color:{color};margin-bottom:6px;">{topic.title()}</div>'
+        )
+        for row in articles_for_topic(df, topic).itertuples():
+            parts.append(
+                f'<div style="margin-bottom:10px;"><a href="{escape(row.link)}" '
+                f'style="color:#1F2933;font-weight:bold;text-decoration:none;">{escape(row.headline)}</a>'
+                f'<div style="color:#5F6B7A;font-size:13px;">{escape(row.site)} · {row.published:%a %d %b, %H:%M}</div></div>'
+            )
+        parts.append("</div>")
+    parts.append("</div></div>")
+    return "".join(parts)
+
+
+def send_email(subject, body, html=None):
+    """Send the report through Gmail, with the address and app password from .env.
+
+    body is the plain-text version; html (optional) is shown by email apps that support it.
+    """
     load_dotenv(ENV_PATH)
     sender = os.getenv("GMAIL_ADDRESS")
     password = os.getenv("GMAIL_APP_PASSWORD")
@@ -113,6 +197,8 @@ def send_email(subject, body):
     message["From"] = sender
     message["To"] = recipient
     message.set_content(body)
+    if html:
+        message.add_alternative(html, subtype="html")
 
     with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
         server.login(sender, password)
@@ -128,13 +214,13 @@ def main():
     end = datetime.now(KIGALI)
     start = end - timedelta(days=7)
     week = load_articles(start, end)
-    subject = f"Rwanda headlines: {len(week)} articles, {start:%d %b} to {end:%d %b %Y}"
+    subject = build_subject(week, start, end)
     body = build_email_body(week, start, end)
 
     if args.dry_run:
         print(f"Subject: {subject}\n\n{body}")
     else:
-        send_email(subject, body)
+        send_email(subject, body, build_email_html(week, start, end))
         print(f"Email sent: {subject}")
 
 

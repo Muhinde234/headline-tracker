@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 
 FEEDS = {
     "KT Press": "https://www.ktpress.rw/feed/",
+    "Taarifa": "https://taarifa.rw/feed/",
 }
 HEADERS = {
     "User-Agent": "AIMS-Rwanda-HeadlineTracker/0.1 (student project, Big Data Analytics with Python)"
@@ -60,6 +61,7 @@ TOPICS = {
         "economy", "economic", "bnr", "inflation", "gdp", "bank", "banks",
         "investment", "investors", "trade", "export", "exports", "budget", "tax",
         "taxes", "revenue", "dividend", "surplus", "loan", "business",
+        "finance", "financial", "stock exchange", "fintech", "tourism",
     ],
     "sport": [
         "sport", "sports", "football", "amavubi", "apr fc", "rayon sports",
@@ -71,6 +73,10 @@ TOPICS = {
         "senate", "cabinet", "election", "elections", "policy", "diplomatic",
         "ambassador", "m23", "drc", "peace", "security", "court", "courts",
         "judge", "judges", "judiciary", "justice",
+    ],
+    "culture": [
+        "culture", "cultural", "music", "musician", "artist", "artists", "concert",
+        "festival", "film", "fashion", "dj", "djs", "entertainment",
     ],
 }
 
@@ -123,6 +129,7 @@ def make_summary(html, max_sentences=2):
     if not paragraphs:  # summary was plain text without <p> tags
         paragraphs = [" ".join(soup.get_text().split())]
     text = " ".join(p for p in paragraphs if not p.startswith("The post "))
+    text = text.replace("[…]", "…")  # Taarifa marks a cut summary with [...]
     sentences = SENTENCE_END.split(text)
     return " ".join(sentences[:max_sentences])
 

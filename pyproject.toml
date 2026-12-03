@@ -1,0 +1,28 @@
+# Project information, as in the World Bank template.
+# To install the packages, use: pip install -r requirements.txt
+[project]
+name = "headline-tracker"
+version = "0.1.0"
+description = "Collects Rwandan news headlines from RSS feeds, tags them with topics, saves them and sends a weekly email report."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "AIMS Rwanda Big Data Analytics with Python group" }]
+keywords = ["rwanda", "news", "rss", "data-collection"]
+dependencies = [
+	"requests",
+	"feedparser",
+	"beautifulsoup4",
+	"pandas",
+	"pyarrow",
+	"python-dotenv",
+	"tzdata",
+	"streamlit>=1.68",
+	"plotly",
+]
+
+[project.urls]
+"Source" = "https://github.com/Muhinde234/headline-tracker"
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"

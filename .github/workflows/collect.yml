@@ -1,0 +1,34 @@
+name: Collect headlines
+
+on:
+  schedule:
+    - cron: "0 5,17 * * *"  # 05:00 and 17:00 UTC = 07:00 and 19:00 in Kigali (UTC+2)
+  workflow_dispatch:  # adds a "Run workflow" button to test it by hand
+
+permissions:
+  contents: write  # needed to push the updated data back to the repo
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Collect new headlines
+        run: python src/collect.py
+
+      - name: Commit the updated data back to the repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add outputs/headlines.parquet outputs/headlines.csv
+          git diff --cached --quiet || git commit -m "Update headlines $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git push

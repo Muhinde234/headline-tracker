@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+title: "Rwanda news headlines tracker"
+authors:
+  - name: "AIMS Rwanda Big Data Analytics with Python group"
+license: MIT
+keywords:
+  - Rwanda
+  - news
+  - RSS
+  - data collection
+repository-code: https://github.com/Muhinde234/headline-tracker

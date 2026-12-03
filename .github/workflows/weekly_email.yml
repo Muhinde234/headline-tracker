@@ -1,0 +1,27 @@
+name: Weekly email report
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"  # Monday 06:00 UTC = Monday 08:00 in Kigali (UTC+2)
+  workflow_dispatch:
+
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Send the weekly report
+        env:  # stored in GitHub: Settings > Secrets and variables > Actions
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          REPORT_RECIPIENT: ${{ secrets.REPORT_RECIPIENT }}
+        run: python src/send_email.py

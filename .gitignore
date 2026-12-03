@@ -1,5 +1,26 @@
+# Secrets: never commit the real .env (only .env.example)
 .env
-__pycache__/
-*.py[cod]
+
+# Virtual environments
 .venv/
 venv/
+env/
+
+# Byte-compiled / optimized Python files
+__pycache__/
+*.py[cod]
+
+# Logs (from cron runs)
+*.log
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Jupyter Book build output
+_build/
+docs/_build/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
