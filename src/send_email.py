@@ -228,7 +228,10 @@ def send_email(subject, body, html=None):
     password = os.getenv("GMAIL_APP_PASSWORD")
     recipient = os.getenv("REPORT_RECIPIENT") or sender
     if not sender or not password:
-        raise SystemExit("Set GMAIL_ADDRESS and GMAIL_APP_PASSWORD in the .env file.")
+        raise SystemExit(
+            "GMAIL_ADDRESS or GMAIL_APP_PASSWORD is missing. Set them in the .env file "
+            "(on your computer) or as repository secrets (on GitHub Actions)."
+        )
 
     message = EmailMessage()
     message["Subject"] = subject
@@ -239,7 +242,13 @@ def send_email(subject, body, html=None):
         message.add_alternative(html, subtype="html")
 
     with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-        server.login(sender, password)
+        try:
+            server.login(sender, password.replace(" ", ""))  # app passwords are shown with spaces
+        except smtplib.SMTPAuthenticationError:
+            raise SystemExit(
+                "Gmail refused the login. Use a 16-letter APP password (needs 2-Step Verification) "
+                "created for the same account as GMAIL_ADDRESS, not your normal password."
+            )
         server.send_message(message)
 
 
