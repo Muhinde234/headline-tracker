@@ -12,7 +12,7 @@ import streamlit as st
 from collect import KIGALI, PARQUET_PATH, TOPICS
 from send_email import (
     ACCENT, TOPIC_COLORS, articles_for_topic, build_email_body, build_email_html,
-    build_subject, top_words, topic_counts,
+    build_subject, other_sites, top_words, topic_counts, unique_stories,
 )
 
 st.set_page_config(page_title="Rwanda Headlines Tracker", page_icon="📰", layout="wide")
@@ -43,6 +43,8 @@ def load_data(path, modified_time):
     df = pd.read_parquet(path)
     df["published"] = pd.to_datetime(df["published"], utc=True).dt.tz_convert(KIGALI)
     df["topics"] = df["topics"].apply(list)
+    if "same_story_as" not in df.columns:  # file saved before same-story detection
+        df["same_story_as"] = None
     return df.sort_values("published", ascending=False)
 
 
@@ -125,11 +127,15 @@ def show_kpis(period, chosen):
     published = chosen["published"]
     last_24h = (published > now - timedelta(hours=24)).sum()
     previous_24h = ((published > now - timedelta(hours=48)) & (published <= now - timedelta(hours=24))).sum()
-    counts = topic_counts(period)
+    stories = unique_stories(period)
+    counts = topic_counts(stories)
     top_topic = f"{counts.index[0].title()} ({counts.iloc[0]})" if len(counts) else "–"
 
     cards = st.columns(4)
-    cards[0].metric("Articles in range", len(period), border=True)
+    cards[0].metric(
+        "Articles in range", len(period), border=True,
+        help=f"{len(stories)} different stories: a story told by several sites counts once.",
+    )
     cards[1].metric("News sources", period["site"].nunique(), border=True)
     cards[2].metric("Top topic", top_topic, border=True)
     cards[3].metric(
@@ -254,41 +260,52 @@ def show_chart(place, fig, how_to_read):
 
 def show_key_findings(period):
     """A few sentences that say what the charts show, in plain words."""
-    total = len(period)
-    counts = topic_counts(period)
-    days = period["published"].dt.date.value_counts()
+    stories = unique_stories(period)
+    total = len(stories)
+    counts = topic_counts(stories)
+    days = stories["published"].dt.date.value_counts()
     sites = period["site"].value_counts()
-    words = ", ".join(word for word, _ in top_words(period, n=3))
+    words = ", ".join(word for word, _ in top_words(stories, n=3))
+    repeats = len(period) - total
+    findings = [
+        f"**{counts.index[0].title()}** was the most covered topic: "
+        f"{counts.iloc[0]} of {total} stories ({counts.iloc[0] / total:.0%}).",
+        f"The busiest day was **{days.index[0]:%A %d %B}** with {days.iloc[0]} stories.",
+        f"**{sites.index[0]}** published the most: {sites.iloc[0]} of {len(period)} articles.",
+        f"The most used words were **{words}**.",
+    ]
+    if repeats:
+        findings.append(f"**{repeats}** article(s) told a story another site had already published; each story is counted once.")
     with st.container(border=True):
         st.markdown("#### 🔎 Key findings")
-        st.markdown(
-            f"- **{counts.index[0].title()}** was the most covered topic: "
-            f"{counts.iloc[0]} of {total} articles ({counts.iloc[0] / total:.0%}).\n"
-            f"- The busiest day was **{days.index[0]:%A %d %B}** with {days.iloc[0]} articles.\n"
-            f"- **{sites.index[0]}** published the most: {sites.iloc[0]} of {total} articles.\n"
-            f"- The most used words were **{words}**."
-        )
+        st.markdown("\n".join(f"- {finding}" for finding in findings))
 
 
 def show_overview(period, chosen, start, end):
-    """The Overview tab: KPI cards, key findings and charts grouped by question."""
+    """The Overview tab: KPI cards, key findings and charts grouped by question.
+
+    Charts about topics and words use unique stories; charts about sites use all articles.
+    """
     show_kpis(period, chosen)
     if period.empty:
         st.info("No articles match these filters. Try a wider date range, another topic, or clear the search.")
         return
+    stories = unique_stories(period)
     show_key_findings(period)
 
     st.subheader("What is the news about?")
     row = st.columns(2)
-    show_chart(row[0], topic_chart(period),
-               "Longer bar = more articles. One article can have several topics, so the shares add up to more than 100%.")
-    show_chart(row[1], words_chart(period),
-               "Words used most in headlines and summaries, without common words like 'the' or 'Rwanda'.")
+    show_chart(row[0], topic_chart(stories),
+               "Longer bar = more stories. A story told by two sites counts once; "
+               "one story can have several topics, so the shares add up to more than 100%.")
+    show_chart(row[1], words_chart(stories),
+               "Words used most in headlines and summaries (English and Kinyarwanda), "
+               "without common words like 'the', 'kandi' or 'Rwanda'.")
 
     st.subheader("When is it published?")
     row = st.columns(2)
-    show_chart(row[0], daily_chart(period, start, end),
-               "Bar height = articles that day; colours show the topics. An article with two topics counts in both.")
+    show_chart(row[0], daily_chart(stories, start, end),
+               "Bar height = stories that day; colours show the topics. A story with two topics counts in both.")
     show_chart(row[1], hour_chart(period),
                "Dotted lines are our collection times (07:00 and 19:00). Each feed lists only its latest ~10 articles.")
 
@@ -307,7 +324,7 @@ def show_explorer(period):
         return
     st.caption(f"{len(period)} articles, newest first. Click a column name to sort.")
     st.dataframe(
-        period[["published", "site", "section", "headline", "summary", "topics", "author", "link"]],
+        period[["published", "site", "section", "headline", "summary", "topics", "author", "link", "same_story_as"]],
         hide_index=True, width="stretch",
         column_config={
             "published": st.column_config.DatetimeColumn("Published (Kigali)", format="D MMM YYYY, HH:mm"),
@@ -318,6 +335,10 @@ def show_explorer(period):
             "topics": st.column_config.ListColumn("Topics"),
             "author": "Author",
             "link": st.column_config.LinkColumn("Link", display_text="Open ↗"),
+            "same_story_as": st.column_config.LinkColumn(
+                "Same story as", display_text="First telling ↗",
+                help="Filled in when another site published this story first.",
+            ),
         },
     )
     csv = period.assign(topics=period["topics"].apply(";".join)).to_csv(index=False)
@@ -327,11 +348,14 @@ def show_explorer(period):
     )
 
     st.subheader("Headlines by topic")
-    for topic, count in topic_counts(period).items():
-        with st.expander(f"{topic.title()} · {count} article{'s' if count != 1 else ''}"):
-            for row in articles_for_topic(period, topic).itertuples():
+    stories = unique_stories(period)
+    also = other_sites(period)
+    for topic, count in topic_counts(stories).items():
+        with st.expander(f"{topic.title()} · {count} stor{'ies' if count != 1 else 'y'}"):
+            for row in articles_for_topic(stories, topic).itertuples():
                 st.markdown(f"**[{escape_markdown(row.headline)}]({row.link})**  \n{escape_markdown(row.summary)}")
-                st.caption(f"{row.site} · {row.published:%a %d %b, %H:%M}")
+                also_text = f" · also in {', '.join(also[row.link])}" if row.link in also else ""
+                st.caption(f"{row.site} · {row.published:%a %d %b, %H:%M}{also_text}")
 
 
 def show_email_preview(period, start, end):

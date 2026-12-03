@@ -20,6 +20,7 @@ from bs4 import BeautifulSoup
 FEEDS = {
     "KT Press": "https://www.ktpress.rw/feed/",
     "Taarifa": "https://taarifa.rw/feed/",
+    "Umuseke": "https://umuseke.rw/feed/",  # in Kinyarwanda
 }
 HEADERS = {
     "User-Agent": "AIMS-Rwanda-HeadlineTracker/0.1 (student project, Big Data Analytics with Python)"
@@ -33,50 +34,72 @@ PARQUET_PATH = OUTPUT_DIR / "headlines.parquet"
 CSV_PATH = OUTPUT_DIR / "headlines.csv"
 
 # Category tags the site uses for page layout, not real sections.
-NOT_SECTIONS = {"big-story", "latestnews"}
+NOT_SECTIONS = {"big-story", "latestnews", "amakuru aheruka", "uncategorized"}  # amakuru aheruka = latest news
+# Sections that hold adverts, not news; these articles are not kept. (izamamaza = adverts)
+ADVERT_SECTIONS = {"izamamaza", "advertisement", "sponsored"}
+
+# Two articles from different sites tell the same story if their headlines share at
+# least this share of words and they were published within this time of each other.
+SAME_STORY_THRESHOLD = 0.3
+SAME_STORY_WINDOW = pd.Timedelta(hours=48)
 
 # A sentence ends at . ! or ? followed by a space, but not after titles like "Dr."
 SENTENCE_END = re.compile(
     r"(?<!\bDr\.)(?<!\bMr\.)(?<!\bMrs\.)(?<!\bMs\.)(?<!\bProf\.)(?<=[.!?])\s+"
 )
 
-# Our own keyword list. Keywords are matched as whole words in lower case.
+# Our own keyword list, in English and Kinyarwanda (second line of each topic).
+# Keywords are matched as whole words in lower case.
 TOPICS = {
     "agriculture": [
         "agriculture", "agricultural", "farmer", "farmers", "farming", "maize",
         "coffee", "tea", "harvest", "crop", "crops", "livestock", "irrigation",
         "fertiliser", "fertilizer", "beans", "potatoes", "food security",
+        "ubuhinzi", "abahinzi", "umuhinzi", "ibigori", "ikawa", "icyayi", "umusaruro",
+        "ubworozi", "amatungo", "ifumbire", "ibishyimbo",
     ],
     "health": [
         "health", "hospital", "hospitals", "disease", "malaria", "hiv", "vaccine",
         "vaccination", "doctor", "doctors", "nurses", "patients", "hepatitis",
         "cancer", "marburg", "mpox", "rbc", "pharmacy",
+        "ubuzima", "ibitaro", "indwara", "malariya", "abaganga", "umuganga",
+        "urukingo", "inkingo", "abarwayi", "sida",
     ],
     "education": [
         "education", "school", "schools", "student", "students", "pupils", "exam",
         "exams", "examination", "examinations", "university", "teacher",
         "teachers", "nesa", "scholarship", "graduates",
+        "uburezi", "ishuri", "amashuri", "abanyeshuri", "umunyeshuri", "ikizamini",
+        "ibizamini", "kaminuza", "abarimu", "mwarimu",
     ],
     "economy": [
         "economy", "economic", "bnr", "inflation", "gdp", "bank", "banks",
         "investment", "investors", "trade", "export", "exports", "budget", "tax",
         "taxes", "revenue", "dividend", "surplus", "loan", "business",
         "finance", "financial", "stock exchange", "fintech", "tourism",
+        "rwandair", "airline", "aviation", "flights",
+        "ubukungu", "ishoramari", "abashoramari", "imisoro", "umusoro", "banki",
+        "ubucuruzi", "imari", "amafaranga", "ubukerarugendo",
     ],
     "sport": [
         "sport", "sports", "football", "amavubi", "apr fc", "rayon sports",
         "basketball", "cycling", "tour du rwanda", "cricket", "volleyball",
         "marathon", "league", "coach", "fifa", "caf",
+        "siporo", "umupira", "shampiyona", "amagare", "imikino", "umutoza", "ikipe",
     ],
     "politics": [
         "government", "minister", "ministry", "president", "kagame", "parliament",
         "senate", "cabinet", "election", "elections", "policy", "diplomatic",
         "ambassador", "m23", "drc", "peace", "security", "court", "courts",
-        "judge", "judges", "judiciary", "justice",
+        "judge", "judges", "judiciary", "justice", "police",
+        "polisi", "guverinoma", "minisitiri", "minisiteri", "perezida", "inteko", "sena",
+        "amatora", "politiki", "umutekano", "amahoro", "urukiko", "inkiko", "ubutabera",
     ],
     "culture": [
         "culture", "cultural", "music", "musician", "artist", "artists", "concert",
         "festival", "film", "fashion", "dj", "djs", "entertainment",
+        "umuco", "umuziki", "muzika", "umuhanzi", "abahanzi", "igitaramo",
+        "iserukiramuco", "filime", "imideli",
     ],
 }
 
@@ -144,6 +167,40 @@ def tag_topics(text):
     ]
 
 
+def headline_words(headline):
+    """The set of meaningful words in a headline: longer than 3 letters, not 'rwanda' or 'kigali'."""
+    words = re.findall(r"[a-z0-9]+", headline.lower())
+    return {word for word in words if len(word) > 3 and word not in {"rwanda", "kigali"}}
+
+
+def similarity(words_a, words_b):
+    """Jaccard similarity: words the two headlines share, divided by all their words."""
+    if not words_a or not words_b:
+        return 0.0
+    return len(words_a & words_b) / len(words_a | words_b)
+
+
+def find_same_stories(df):
+    """For each article, the link of an earlier article from another site that tells
+    the same story (similar headline, published within SAME_STORY_WINDOW), or None.
+    """
+    first_tellings = []  # (published, site, link, words), oldest first
+    same_story_as = {}
+    for row in df.dropna(subset=["published"]).sort_values("published").itertuples():
+        words = headline_words(row.headline)
+        match = None
+        for published, site, link, other_words in reversed(first_tellings):
+            if row.published - published > SAME_STORY_WINDOW:
+                break  # the rest are even older
+            if site != row.site and similarity(words, other_words) >= SAME_STORY_THRESHOLD:
+                match = link
+                break
+        if match is None:
+            first_tellings.append((row.published, row.site, row.link, words))
+        same_story_as[row.Index] = match
+    return pd.Series(same_story_as, index=df.index, dtype=object)
+
+
 def clean_entry(entry, site):
     """Keep only the fields we need from one feed entry (never the full article)."""
     headline = entry.get("title", "").strip()
@@ -189,18 +246,26 @@ def save_articles(articles):
     if PARQUET_PATH.exists():
         old = pd.read_parquet(PARQUET_PATH)
         combined = pd.concat([old, new], ignore_index=True)
-        old_count = len(old)
+        old_links = set(old["link"])
     else:
         combined = new
-        old_count = 0
+        old_links = set()
     combined = combined.drop_duplicates(subset="link", keep="first")
+    is_advert = combined["section"].fillna("").str.lower().isin(ADVERT_SECTIONS)
+    combined = combined[~is_advert].copy()
+    # Apply the current rules again, so they also fix articles saved before.
+    layout_label = combined["section"].fillna("").str.lower().isin(NOT_SECTIONS)
+    combined.loc[layout_label, "section"] = None
+    combined["topics"] = (combined["headline"] + " " + combined["summary"]).map(tag_topics)
+    combined["same_story_as"] = find_same_stories(combined)
     combined = combined.sort_values("published", ascending=False)
 
     OUTPUT_DIR.mkdir(exist_ok=True)
     combined.to_parquet(PARQUET_PATH, index=False)
     csv_version = combined.assign(topics=combined["topics"].apply(";".join))
     csv_version.to_csv(CSV_PATH, index=False)
-    return len(combined) - old_count, len(combined)
+    added = (~combined["link"].isin(old_links)).sum()
+    return int(added), len(combined)
 
 
 def main():

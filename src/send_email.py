@@ -49,6 +49,30 @@ NEWS_STOP_WORDS = {
     "rwanda", "rwandan", "rwandans", "kigali", "country", "national",
     "rwf", "billion", "million", "percent",
 }
+# Common Kinyarwanda words (and, that, with, said, ...) for the Kinyarwanda site.
+KINYARWANDA_STOP_WORDS = {
+    "kandi", "ndetse", "ariko", "kuko", "kugira", "kuri", "kuba", "uko", "aho", "ubwo",
+    "uyu", "iyi", "iki", "ibi", "ibyo", "abo", "iyo", "uru", "nka", "ngo", "ati",
+    "yari", "bari", "ari", "rya", "bya", "cya", "bwa", "kwa", "buri", "byose",
+    "nyuma", "cyane", "harimo", "kimwe", "uburyo", "yavuze", "avuga", "yagize",
+    "umwaka", "abantu", "muri", "naho", "bose", "yabo", "wabo", "bacu",
+}
+
+
+def unique_stories(df):
+    """Drop articles that repeat a story another site in df already told (count it once)."""
+    if "same_story_as" not in df.columns:
+        return df
+    repeat = df["same_story_as"].notna() & df["same_story_as"].isin(df["link"])
+    return df[~repeat]
+
+
+def other_sites(df):
+    """Map the link of each first telling to the other sites that told the same story."""
+    if "same_story_as" not in df.columns:
+        return {}
+    repeats = df[df["same_story_as"].notna()]
+    return repeats.groupby("same_story_as")["site"].apply(list).to_dict()
 
 
 def load_articles(start, end):
@@ -72,7 +96,10 @@ def top_words(df, n=5):
     words = re.findall(r"[a-z]+", text)
     counts = Counter(
         word for word in words
-        if len(word) > 2 and word not in STOP_WORDS and word not in NEWS_STOP_WORDS
+        if len(word) > 2
+        and word not in STOP_WORDS
+        and word not in NEWS_STOP_WORDS
+        and word not in KINYARWANDA_STOP_WORDS
     )
     return counts.most_common(n)
 
@@ -85,30 +112,36 @@ def articles_for_topic(df, topic):
 
 
 def build_email_body(df, start, end):
-    """Build the plain-text report: articles per topic, top 5 words, headlines by topic."""
+    """Build the plain-text report: articles per topic, top 5 words, headlines by topic.
+
+    A story told by several sites is counted once, under the site that published it first.
+    """
+    stories = unique_stories(df)
+    also = other_sites(df)
     lines = [
         "Rwanda news headlines tracker - weekly report",
         f"Period: {start:%a %d %b %Y} to {end:%a %d %b %Y} (Kigali time)",
-        f"{len(df)} articles from {df['site'].nunique()} news site(s)",
+        f"{len(df)} articles from {df['site'].nunique()} news site(s), {len(stories)} different stories",
         "",
     ]
     if df.empty:
         lines.append("No articles were collected in this period.")
         return "\n".join(lines)
 
-    counts = topic_counts(df)
-    lines.append("ARTICLES PER TOPIC")
+    counts = topic_counts(stories)
+    lines.append("STORIES PER TOPIC")
     lines += [f"  {topic:<14}{count:>4}" for topic, count in counts.items()]
 
     lines += ["", "TOP 5 WORDS"]
-    for rank, (word, count) in enumerate(top_words(df), start=1):
+    for rank, (word, count) in enumerate(top_words(stories), start=1):
         lines.append(f"  {rank}. {word} ({count})")
 
     lines += ["", "HEADLINES BY TOPIC"]
     for topic in counts.index:
         lines += ["", f"== {topic.upper()} =="]
-        for row in articles_for_topic(df, topic).itertuples():
-            lines.append(f"- {row.headline} ({row.site}, {row.published:%a %d %b %H:%M})")
+        for row in articles_for_topic(stories, topic).itertuples():
+            also_text = f"; also in {', '.join(also[row.link])}" if row.link in also else ""
+            lines.append(f"- {row.headline} ({row.site}, {row.published:%a %d %b %H:%M}{also_text})")
             lines.append(f"  {row.link}")
     return "\n".join(lines)
 
@@ -128,6 +161,8 @@ def html_heading(text):
 
 def build_email_html(df, start, end):
     """Build the same report as build_email_body, as HTML with inline styles for email apps."""
+    stories = unique_stories(df)
+    also = other_sites(df)
     parts = [
         '<div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:auto;color:#1F2933;">',
         f'<div style="background:{ACCENT};color:#ffffff;padding:20px 24px;border-radius:8px 8px 0 0;">',
@@ -135,14 +170,15 @@ def build_email_html(df, start, end):
         f'<div style="opacity:.85;margin-top:4px;">{start:%a %d %b %Y} to {end:%a %d %b %Y} (Kigali time)</div>',
         "</div>",
         '<div style="border:1px solid #E3E8EE;border-top:none;padding:8px 24px 20px;border-radius:0 0 8px 8px;">',
-        f'<p><b>{len(df)}</b> articles from <b>{df["site"].nunique()}</b> news site(s).</p>',
+        f'<p><b>{len(df)}</b> articles from <b>{df["site"].nunique()}</b> news site(s), '
+        f"<b>{len(stories)}</b> different stories.</p>",
     ]
     if df.empty:
         parts.append("<p>No articles were collected in this period.</p></div></div>")
         return "".join(parts)
 
-    counts = topic_counts(df)
-    parts.append(html_heading("Articles per topic"))
+    counts = topic_counts(stories)
+    parts.append(html_heading("Stories per topic"))
     parts.append('<table style="width:100%;border-collapse:collapse;">')
     for topic, count in counts.items():
         width = round(100 * count / counts.max())
@@ -156,7 +192,7 @@ def build_email_html(df, start, end):
     parts.append("</table>")
 
     parts.append(html_heading("Top 5 words"))
-    for word, count in top_words(df):
+    for word, count in top_words(stories):
         parts.append(
             '<span style="display:inline-block;background:#E6F1F7;color:#0B6E99;border-radius:999px;'
             f'padding:4px 12px;margin:0 6px 6px 0;">{escape(word)} <b>{count}</b></span>'
@@ -169,11 +205,13 @@ def build_email_html(df, start, end):
             f'<div style="border-left:4px solid {color};padding-left:12px;margin:16px 0;">'
             f'<div style="font-weight:bold;color:{color};margin-bottom:6px;">{topic.title()}</div>'
         )
-        for row in articles_for_topic(df, topic).itertuples():
+        for row in articles_for_topic(stories, topic).itertuples():
+            also_text = f" · also in {escape(', '.join(also[row.link]))}" if row.link in also else ""
             parts.append(
                 f'<div style="margin-bottom:10px;"><a href="{escape(row.link)}" '
                 f'style="color:#1F2933;font-weight:bold;text-decoration:none;">{escape(row.headline)}</a>'
-                f'<div style="color:#5F6B7A;font-size:13px;">{escape(row.site)} · {row.published:%a %d %b, %H:%M}</div></div>'
+                f'<div style="color:#5F6B7A;font-size:13px;">{escape(row.site)} · '
+                f"{row.published:%a %d %b, %H:%M}{also_text}</div></div>"
             )
         parts.append("</div>")
     parts.append("</div></div>")

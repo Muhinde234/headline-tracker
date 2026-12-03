@@ -14,12 +14,14 @@ Friday. This project does that work automatically.
 
 ## What it does
 
-- Reads the RSS feeds of **KT Press** and **Taarifa** (no scraping). It checks
-  `robots.txt`, sends a User-Agent that says who we are, and pauses between sites.
+- Reads the RSS feeds of **KT Press** and **Taarifa** (English) and **Umuseke**
+  (Kinyarwanda), with no scraping. It checks `robots.txt`, sends a User-Agent that says
+  who we are, and pauses between sites. Adverts are skipped.
 - For each article it keeps: headline, site, publication time in **Kigali time**,
   section, author, link, a summary of at most two sentences (from the feed itself),
-  and the topics it matches from our own keyword list.
+  and the topics it matches from our own keyword list (in English and Kinyarwanda).
   The full article text is never stored.
+- Spots the **same story told by two sites** (even in two languages) and counts it once.
 - Saves everything to `outputs/headlines.parquet` (and `outputs/headlines.csv`),
   using the link as a unique key so no article is saved twice.
 - Once a week, emails the number of articles per topic, the five most used words,
@@ -31,7 +33,7 @@ More detail on every decision: [docs/methodology.md](docs/methodology.md).
 ## Project structure
 
 ```
-.github/workflows/      collect.yml (twice a day), weekly_email.yml (Monday)
+.github/workflows/      collect.yml (twice a day), weekly_email.yml (Monday), tests.yml (every push)
 .streamlit/config.toml  dashboard theme
 data/                   placeholder for raw input data (empty: we read live RSS feeds)
 docs/                   methodology.md, Jupyter Book settings (_config.yml, _toc.yml)
@@ -41,6 +43,7 @@ src/
   collect.py            fetch feeds, clean, tag topics, save
   send_email.py         build and send the weekly report
   app.py                Streamlit dashboard
+tests/                  automated tests (run with: pytest)
 .env.example            the settings you need to fill in (copy to .env)
 requirements.txt        Python packages
 pyproject.toml          project information
@@ -126,6 +129,15 @@ streamlit run src/app.py
 It opens in your browser at http://localhost:8501. Run the command from the project
 folder so the theme in `.streamlit/config.toml` is used. The dashboard only reads
 `outputs/headlines.parquet`, so run `collect.py` at least once first.
+
+## Run the tests
+
+```bash
+pytest
+```
+
+12 tests check the date conversion, summary cleaning, topic tagging (English and
+Kinyarwanda), same-story detection and word counts. They also run on GitHub after every push.
 
 ## Data and ethics
 

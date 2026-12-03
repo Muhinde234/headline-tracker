@@ -24,5 +24,9 @@ dependencies = [
 [project.urls]
 "Source" = "https://github.com/Muhinde234/headline-tracker"
 
+[tool.pytest.ini_options]
+pythonpath = ["src"]  # so the tests can import collect and send_email
+testpaths = ["tests"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"

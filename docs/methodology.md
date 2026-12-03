@@ -5,7 +5,10 @@ This page explains how the headline tracker works and why we built it this way.
 ## 1. Collecting (`src/collect.py`)
 
 - **Sources.** KT Press (`https://www.ktpress.rw/feed/`) and Taarifa
-  (`https://taarifa.rw/feed/`). Both offer an RSS feed, so we do not scrape web pages.
+  (`https://taarifa.rw/feed/`) in English, and Umuseke (`https://umuseke.rw/feed/`) in
+  Kinyarwanda. All three offer an RSS feed, so we do not scrape web pages. We also tried
+  Kigali Today (its feed has no dates) and IGIHE (no feed found).
+- **Adverts.** Articles in an advert section (Umuseke's *Izamamaza*) are not kept.
 - **Being polite.** Before reading a feed we download the site's `robots.txt` and check
   that our User-Agent is allowed. Every request sends the User-Agent
   `AIMS-Rwanda-HeadlineTracker/0.1 (student project, Big Data Analytics with Python)`,
@@ -31,9 +34,23 @@ We never read `<content:encoded>` (the full article). The article belongs to the
 ## 3. Topics
 
 We wrote our own keyword list for 7 topics: agriculture, health, education, economy,
-sport, politics and culture. The headline and summary are lower-cased and searched for
-each keyword as a **whole word** (so `tea` does not match `team`). An article can have
-several topics; an article with none is counted as `other`.
+sport, politics and culture, **in English and Kinyarwanda** (e.g. agriculture: *maize,
+coffee, farmers* and *ibigori, ikawa, abahinzi*). The headline and summary are
+lower-cased and searched for each keyword as a **whole word** (so `tea` does not match
+`team`). An article can have several topics; an article with none is counted as `other`.
+Topics are recomputed for all saved articles on every run, so a new keyword also
+applies to older articles.
+
+## 3b. The same story on two sites
+
+Two articles tell the same story when they come from **different sites**, were published
+**within 48 hours** of each other, and their headlines share at least **30% of their
+words** (Jaccard similarity on words longer than 3 letters, ignoring "Rwanda" and
+"Kigali"). The later one gets a `same_story_as` link to the first one. Reports count each
+story once and say "also in …". Names and numbers are the same in both languages, so
+this also finds an English and a Kinyarwanda version of one story (e.g. KT Press and
+Umuseke on Salma Tammam winning Africa's Business Heroes: 55% similar; unrelated
+headlines score below 12%).
 
 ## 4. Storing (`outputs/`)
 
@@ -66,5 +83,8 @@ on a fresh machine. We chose it over cron because no team member's computer has 
 - Keyword tagging matches words, not meaning, so it can tag an article wrongly
   (e.g. a business story that mentions a "pharmacy student" is tagged *education*).
 - If a site gives several categories, we keep only the first one as the section.
-- The same story on two sites is counted twice (optional extra, not done yet).
-- No Kinyarwanda site yet (optional extra).
+- Same-story detection compares headline words only. Two headlines about one story
+  with no names or numbers in common will be missed; two different stories about the
+  same person in the same two days could be joined.
+- Kinyarwanda keywords are fewer than English ones, and `ubuzima` means both
+  "health" and "life", so some Kinyarwanda articles get a wrong or missing topic.

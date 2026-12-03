@@ -7,3 +7,4 @@ python-dotenv
 tzdata
 streamlit>=1.68
 plotly
+pytest
