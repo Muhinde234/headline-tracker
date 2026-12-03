@@ -1,4 +1,5 @@
 format: jb-book
 root: README
 chapters:
+  - file: docs/how-it-works
   - file: docs/methodology

@@ -10,6 +10,7 @@ import plotly.express as px
 import streamlit as st
 
 from collect import KIGALI, PARQUET_PATH, TOPICS
+from documentation import SLIDES, slides_markdown
 from send_email import (
     ACCENT, TOPIC_COLORS, articles_for_topic, build_email_body, build_email_html,
     build_subject, other_sites, top_words, topic_counts, unique_stories,
@@ -49,6 +50,11 @@ CSS = """
 .section-title {display: flex; align-items: center; gap: 0.5rem; margin: 1.6rem 0 0.8rem;
                 font-size: 1.35rem; font-weight: 700; color: #1F2933;}
 .section-title.small {font-size: 1.15rem; margin-top: 0.2rem;}
+.slide-title {display: flex; align-items: center; gap: 0.7rem; margin: 0.3rem 0 0.6rem;
+              font-size: 1.5rem; font-weight: 700; color: #1F2933;}
+.slide-number {display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+               width: 2rem; height: 2rem; border-radius: 999px; background: #0B6E99;
+               color: white; font-size: 0.95rem; font-weight: 700;}
 </style>
 """
 
@@ -427,8 +433,55 @@ def show_email_preview(period, start, end):
         st.code(build_email_body(period, start_time, end_time), language=None, wrap_lines=True)
 
 
+def live_numbers(df):
+    """Markdown about all the data collected so far (ignores the filters)."""
+    stories = unique_stories(df)
+    counts = topic_counts(stories)
+    words = ", ".join(word for word, _ in top_words(stories, n=5))
+    sites = ", ".join(f"{site} ({count})" for site, count in df["site"].value_counts().items())
+    return (
+        f"- **{len(df)} articles** collected between {df['published'].min():%d %b %Y} "
+        f"and {df['published'].max():%d %b %Y}.\n"
+        f"- **{len(stories)} different stories** ({len(df) - len(stories)} told by more than one site).\n"
+        f"- Per site: {sites}.\n"
+        f"- Most covered topic: **{counts.index[0].title()}** ({counts.iloc[0]} stories).\n"
+        f"- Most used words: **{words}**.\n\n"
+        f"*Numbers as of {datetime.now(KIGALI):%d %b %Y, %H:%M} Kigali time.*"
+    )
+
+
+def show_slide(number, total, slide):
+    """One slide: a numbered title, an optional diagram and the Markdown body, in a card."""
+    with st.container(border=True):
+        st.caption(f"Slide {number} of {total}")
+        st.markdown(
+            f'<div class="slide-title"><span class="slide-number">{number}</span>{slide["title"]}</div>',
+            unsafe_allow_html=True,
+        )
+        if "diagram" in slide:
+            st.graphviz_chart(slide["diagram"], width="stretch")
+        st.markdown(slide["body"])
+
+
+def show_documentation(df):
+    """The Documentation tab: the whole project as slides, ready to become a PowerPoint."""
+    numbers = live_numbers(df)
+    slides = list(SLIDES)
+    slides.insert(-2, {"title": "The data so far", "body": numbers})
+    st.caption(
+        "The whole project, one card per slide. Download it as Markdown to build the "
+        "PowerPoint (e.g. `pandoc slides.md -o slides.pptx`, or copy slide by slide)."
+    )
+    st.download_button(
+        "Download slides (Markdown)", slides_markdown(numbers).encode("utf-8"),
+        icon=":material/download:", file_name="slides.md", mime="text/markdown",
+    )
+    for number, slide in enumerate(slides, start=1):
+        show_slide(number, len(slides), slide)
+
+
 def main():
-    """Load the data, read the filters and draw the three tabs."""
+    """Load the data, read the filters and draw the four tabs."""
     st.markdown(CSS, unsafe_allow_html=True)
     if not PARQUET_PATH.exists():
         st.info("No data yet. Run `python src/collect.py` first, then refresh this page.")
@@ -444,8 +497,9 @@ def main():
     sidebar_footer(df, period)
 
     show_header(df)
-    overview, explore, email = st.tabs([
+    overview, explore, email, docs = st.tabs([
         ":material/dashboard: Overview", ":material/table_view: Explore", ":material/mail: Weekly email preview",
+        ":material/menu_book: Documentation",
     ])
     with overview:
         show_overview(period, chosen, start, end)
@@ -453,6 +507,8 @@ def main():
         show_explorer(period)
     with email:
         show_email_preview(period, start, end)
+    with docs:
+        show_documentation(df)
 
 
 main()

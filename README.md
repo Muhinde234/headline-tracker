@@ -28,6 +28,7 @@ Friday. This project does that work automatically.
   and the headlines grouped by topic.
 - A dashboard (`src/app.py`) shows the same data as charts and tables.
 
+How the code works, step by step: [docs/how-it-works.md](docs/how-it-works.md).
 More detail on every decision: [docs/methodology.md](docs/methodology.md).
 
 ## Project structure
