@@ -5,3 +5,5 @@ pandas
 pyarrow
 python-dotenv
 tzdata
+streamlit
+plotly
