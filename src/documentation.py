@@ -13,11 +13,13 @@ PHASES = ["Collect", "Store", "Clean", "Analyze", "Share results", "Decide"]
 # Who presents each section of the deck (sections not listed yet have no presenter shown).
 PRESENTERS = {
     "Problem and solution": "Pole MULEYA",
+    "Collect": "Pole MULEYA",
     "Store": "UFITINEMA Fidelia",
     "Clean": "ISHIMWE Yvette",
     "Analyze": "RANDRIAMAMONJY Tokiniaina",
     "Share results": "IGIRIMPUHWE Dositha",
     "Decide": "IGIRIMPUHWE Dositha",
+    "Conclusion": "IGIRIMPUHWE Dositha",
 }
 
 PIPELINE_DOT = """
