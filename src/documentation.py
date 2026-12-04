@@ -10,6 +10,16 @@ from collect import FEEDS, PAUSE_SECONDS, SAME_STORY_THRESHOLD, SAME_STORY_WINDO
 
 PHASES = ["Collect", "Store", "Clean", "Analyze", "Share results", "Decide"]
 
+# Who presents each section of the deck (sections not listed yet have no presenter shown).
+PRESENTERS = {
+    "Problem and solution": "Pole MULEYA",
+    "Store": "UFITINEMA Fidelia",
+    "Clean": "ISHIMWE Yvette",
+    "Analyze": "RANDRIAMAMONJY Tokiniaina",
+    "Share results": "IGIRIMPUHWE Dositha",
+    "Decide": "IGIRIMPUHWE Dositha",
+}
+
 PIPELINE_DOT = """
 digraph {
     rankdir=LR; bgcolor="transparent";
@@ -58,7 +68,8 @@ SLIDES = [
             "An automatic system that collects headlines from Rwandan news sites twice a day, "
             "tags them by topic, and sends a weekly summary email.\n\n"
             "Group project · *Big Data Analytics with Python* · AIMS Rwanda\n\n"
-            "**Team:** Name 1 · Name 2 · Name 3 · Name 4 · Name 5"
+            "**Team:** Pole MULEYA · UFITINEMA Fidelia · ISHIMWE Yvette · "
+            "RANDRIAMAMONJY Tokiniaina · IGIRIMPUHWE Dositha"
         ),
     },
     {
@@ -466,6 +477,11 @@ def slide_label(slide):
     if section in PHASES:
         return f"Phase {PHASES.index(section) + 1} of {len(PHASES)} · {section}"
     return section
+
+
+def presenter(slide):
+    """The name of the person who presents this slide's section, or ''."""
+    return PRESENTERS.get(slide.get("section"), "")
 
 
 def with_live_numbers(live_numbers):

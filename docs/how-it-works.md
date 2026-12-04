@@ -188,7 +188,7 @@ something. So:
 3. **`filter_choices()`** (site, topic, search) and **`filter_dates()`** (date range)
    build a True/False column per filter and combine them with **AND**. The search looks
    in the headline, summary, topics, section, site and author, ignoring upper/lower case.
-4. Three tabs:
+4. Four tabs:
    - **Overview**: KPI cards, "Key findings" sentences, and charts grouped by question
      (what / when / who). Charts about topics and words use **unique stories**;
      charts about sites use all articles.
@@ -196,6 +196,8 @@ something. So:
      headlines grouped by topic.
    - **Weekly email preview**: calls the **same** `build_email_html()` and
      `build_email_body()` from `send_email.py`, so the preview is exactly what is sent.
+   - **Documentation**: this project's written documentation (README, this walkthrough,
+     methodology), one sub-tab each.
 5. A **Slides** button at the bottom of the sidebar opens the project presentation, one
    slide at a time (content in `src/documentation.py`). The sidebar then lists the slides
    grouped by section (problem and solution, the six phases, conclusion), with a Markdown

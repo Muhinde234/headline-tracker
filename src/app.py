@@ -12,7 +12,7 @@ import plotly.express as px
 import streamlit as st
 
 from collect import KIGALI, PARQUET_PATH, TOPICS
-from documentation import slide_label, slides_markdown, with_live_numbers
+from documentation import presenter, slide_label, slides_markdown, with_live_numbers
 from send_email import (
     ACCENT, TOPIC_COLORS, articles_for_topic, build_email_body, build_email_html,
     build_subject, other_sites, top_words, topic_counts, unique_stories,
@@ -462,7 +462,8 @@ def show_slide(number, total, slide):
     """One slide: a numbered title, an optional diagram and the Markdown body, in a card."""
     with st.container(border=True):
         label = slide_label(slide)
-        st.caption(f"Slide {number} of {total}" + (f" · {label}" if label else ""))
+        by = f" · Presented by {presenter(slide)}" if presenter(slide) else ""
+        st.caption(f"Slide {number} of {total}" + (f" · {label}" if label else "") + by)
         st.markdown(
             f'<div class="slide-title"><span class="slide-number">{number}</span>{slide["title"]}</div>',
             unsafe_allow_html=True,
@@ -489,7 +490,8 @@ def slides_sidebar(slides, numbers):
     for index, slide in enumerate(slides):
         if slide.get("section") != section:
             section = slide.get("section")
-            st.sidebar.markdown(f"**{slide_label(slide)}**")
+            by = f" ({presenter(slide)})" if presenter(slide) else ""
+            st.sidebar.markdown(f"**{slide_label(slide)}**{by}")
         st.sidebar.button(
             f"{index + 1}. {slide['title']}", key=f"go_{index}", width="stretch",
             type="primary" if index == current else "tertiary",
@@ -522,30 +524,26 @@ def show_slides(df):
 
 
 def show_documentation():
-    """The project's written documentation (README and docs/), one document at a time."""
-    page = st.sidebar.radio("Document", list(DOC_PAGES), key="doc_page")
-    st.sidebar.divider()
-    st.sidebar.button("Back to dashboard", icon=":material/dashboard:", width="stretch",
-                      on_click=set_view, args=("dashboard",))
-    text = DOC_PAGES[page].read_text(encoding="utf-8")
-    st.markdown(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL))  # hide notes left for the team
+    """The Documentation tab: the project's written documentation (README and docs/), one sub-tab each."""
+    for tab, path in zip(st.tabs(list(DOC_PAGES)), DOC_PAGES.values()):
+        with tab:
+            text = path.read_text(encoding="utf-8")
+            st.markdown(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL))  # hide notes left for the team
 
 
 def show_dashboard(df):
-    """The Dashboard view: filters in the sidebar and three tabs."""
+    """The Dashboard view: filters in the sidebar and four tabs."""
     start, end, sites, topics, keyword = sidebar_filters(df)
     chosen = filter_choices(df, sites, topics, keyword)
     period = filter_dates(chosen, start, end)
     sidebar_footer(df, period)
-    documentation, slides = st.sidebar.columns(2)
-    documentation.button("Documentation", icon=":material/menu_book:", width="stretch",
-                         on_click=set_view, args=("documentation",))
-    slides.button("Slides", icon=":material/slideshow:", width="stretch",
-                  on_click=set_view, args=("slides",))
+    st.sidebar.button("Slides", icon=":material/slideshow:", width="stretch",
+                      on_click=set_view, args=("slides",))
 
     show_header(df)
-    overview, explore, email = st.tabs([
+    overview, explore, email, documentation = st.tabs([
         ":material/dashboard: Overview", ":material/table_view: Explore", ":material/mail: Weekly email preview",
+        ":material/menu_book: Documentation",
     ])
     with overview:
         show_overview(period, chosen, start, end)
@@ -553,11 +551,12 @@ def show_dashboard(df):
         show_explorer(period)
     with email:
         show_email_preview(period, start, end)
+    with documentation:
+        show_documentation()
 
 
 def main():
-    """Load the data, then draw the dashboard, the documentation or the slides
-    (the last two open from buttons at the bottom of the sidebar)."""
+    """Load the data, then draw the dashboard or the slides (button at the bottom of the sidebar)."""
     st.markdown(CSS, unsafe_allow_html=True)
     if not PARQUET_PATH.exists():
         st.info("No data yet. Run `python src/collect.py` first, then refresh this page.")
@@ -570,8 +569,6 @@ def main():
     view = st.session_state.get("view")
     if view == "slides":
         show_slides(df)
-    elif view == "documentation":
-        show_documentation()
     else:
         show_dashboard(df)
 

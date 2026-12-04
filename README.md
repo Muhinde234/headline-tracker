@@ -155,6 +155,8 @@ User-Agent and pause between requests.
 
 | Name | Contribution |
 |---|---|
-| | |
-| | |
-| | |
+| Pole MULEYA | Presents the problem statement and the solution |
+| UFITINEMA Fidelia | Presents the Store phase |
+| ISHIMWE Yvette | Presents the Clean phase |
+| RANDRIAMAMONJY Tokiniaina | Presents the Analyze phase |
+| IGIRIMPUHWE Dositha | Presents the Share results and Decide phases |
