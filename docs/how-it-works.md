@@ -45,7 +45,7 @@ Parquet file. Only `collect.py` talks to the internet.
 
 In the code, each article is cleaned as it arrives (`clean_entry()`), **before** it is
 stored, so raw messy data is never kept. A second clean-up (duplicates, adverts) runs
-when saving. The dashboard's Documentation tab presents the project phase by phase.
+when saving. The dashboard's slides (Slides button in the sidebar) present the project phase by phase.
 
 ## 2. `collect.py`: from feed to table
 
@@ -188,7 +188,7 @@ something. So:
 3. **`filter_choices()`** (site, topic, search) and **`filter_dates()`** (date range)
    build a True/False column per filter and combine them with **AND**. The search looks
    in the headline, summary, topics, section, site and author, ignoring upper/lower case.
-4. Four tabs:
+4. Three tabs:
    - **Overview**: KPI cards, "Key findings" sentences, and charts grouped by question
      (what / when / who). Charts about topics and words use **unique stories**;
      charts about sites use all articles.
@@ -196,9 +196,10 @@ something. So:
      headlines grouped by topic.
    - **Weekly email preview**: calls the **same** `build_email_html()` and
      `build_email_body()` from `send_email.py`, so the preview is exactly what is sent.
-   - **Documentation**: the whole project as numbered slides grouped by the six
-     phases (content in `src/documentation.py`), with a live "data so far" slide and a Markdown download
-     to build the presentation from.
+5. A **Slides** button at the bottom of the sidebar opens the project presentation, one
+   slide at a time (content in `src/documentation.py`). The sidebar then lists the slides
+   grouped by section (problem and solution, the six phases, conclusion), with a Markdown
+   download and a **Back to dashboard** button; Previous/Next buttons move through them.
 
 The dashboard imports its numbers from `send_email.py` (`topic_counts`, `top_words`,
 `unique_stories`), so the email and the dashboard can never disagree.

@@ -3,14 +3,16 @@
 Run:  streamlit run src/app.py
 It only reads outputs/headlines.parquet; it never contacts the news sites.
 """
+import re
 from datetime import datetime, time, timedelta
+from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 from collect import KIGALI, PARQUET_PATH, TOPICS
-from documentation import phase_label, slides_markdown, with_live_numbers
+from documentation import slide_label, slides_markdown, with_live_numbers
 from send_email import (
     ACCENT, TOPIC_COLORS, articles_for_topic, build_email_body, build_email_html,
     build_subject, other_sites, top_words, topic_counts, unique_stories,
@@ -18,6 +20,12 @@ from send_email import (
 
 st.set_page_config(page_title="Rwanda Headlines Tracker", page_icon=":material/newspaper:", layout="wide")
 
+ROOT = Path(__file__).resolve().parent.parent
+DOC_PAGES = {  # the project's written documentation, shown by the Documentation button
+    "Project overview": ROOT / "README.md",
+    "How the code works": ROOT / "docs" / "how-it-works.md",
+    "Methodology and decisions": ROOT / "docs" / "methodology.md",
+}
 SITE_COLORS = ["#0B6E99", "#F2A900", "#2E7D32", "#6A1B9A"]
 CHART_HEIGHT = 360
 CHART_CONFIG = {"displayModeBar": False}  # hide Plotly's toolbar for a cleaner look
@@ -453,7 +461,7 @@ def live_numbers(df):
 def show_slide(number, total, slide):
     """One slide: a numbered title, an optional diagram and the Markdown body, in a card."""
     with st.container(border=True):
-        label = phase_label(slide)
+        label = slide_label(slide)
         st.caption(f"Slide {number} of {total}" + (f" · {label}" if label else ""))
         st.markdown(
             f'<div class="slide-title"><span class="slide-number">{number}</span>{slide["title"]}</div>',
@@ -464,25 +472,92 @@ def show_slide(number, total, slide):
         st.markdown(slide["body"])
 
 
-def show_documentation(df):
-    """The Documentation tab: the whole project as slides, ready to become a PowerPoint."""
+def go_to_slide(index):
+    """Button callback: remember which slide to show."""
+    st.session_state.slide = index
+
+
+def set_view(view):
+    """Button callback: switch between the dashboard and the slides."""
+    st.session_state.view = view
+
+
+def slides_sidebar(slides, numbers):
+    """Sidebar for the slides: one button per slide, grouped by section, and the download."""
+    current = st.session_state.slide
+    section = None
+    for index, slide in enumerate(slides):
+        if slide.get("section") != section:
+            section = slide.get("section")
+            st.sidebar.markdown(f"**{slide_label(slide)}**")
+        st.sidebar.button(
+            f"{index + 1}. {slide['title']}", key=f"go_{index}", width="stretch",
+            type="primary" if index == current else "tertiary",
+            on_click=go_to_slide, args=(index,),
+        )
+    st.sidebar.divider()
+    st.sidebar.download_button(
+        "Download slides (Markdown)", slides_markdown(numbers).encode("utf-8"),
+        icon=":material/download:", file_name="slides.md", mime="text/markdown", width="stretch",
+    )
+    st.sidebar.button("Back to dashboard", icon=":material/dashboard:", width="stretch",
+                      on_click=set_view, args=("dashboard",))
+
+
+def show_slides(df):
+    """The project presentation, one slide at a time."""
     numbers = live_numbers(df)
     slides = with_live_numbers(numbers)
-    st.caption(
-        "The whole project, one card per slide, following the six phases of the data lifecycle: "
-        "Collect, Store, Clean, Analyze, Share results, Decide. Download it as Markdown to build the "
-        "PowerPoint (e.g. `pandoc slides.md -o slides.pptx`, or copy slide by slide)."
-    )
-    st.download_button(
-        "Download slides (Markdown)", slides_markdown(numbers).encode("utf-8"),
-        icon=":material/download:", file_name="slides.md", mime="text/markdown",
-    )
-    for number, slide in enumerate(slides, start=1):
-        show_slide(number, len(slides), slide)
+    st.session_state.setdefault("slide", 0)
+    st.session_state.slide = min(st.session_state.slide, len(slides) - 1)
+    slides_sidebar(slides, numbers)
+
+    current = st.session_state.slide
+    show_slide(current + 1, len(slides), slides[current])
+    previous, _, following = st.columns([1, 4, 1])
+    previous.button("Previous", icon=":material/arrow_back:", width="stretch", disabled=current == 0,
+                    on_click=go_to_slide, args=(current - 1,))
+    following.button("Next", icon=":material/arrow_forward:", width="stretch",
+                     disabled=current == len(slides) - 1, on_click=go_to_slide, args=(current + 1,))
+
+
+def show_documentation():
+    """The project's written documentation (README and docs/), one document at a time."""
+    page = st.sidebar.radio("Document", list(DOC_PAGES), key="doc_page")
+    st.sidebar.divider()
+    st.sidebar.button("Back to dashboard", icon=":material/dashboard:", width="stretch",
+                      on_click=set_view, args=("dashboard",))
+    text = DOC_PAGES[page].read_text(encoding="utf-8")
+    st.markdown(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL))  # hide notes left for the team
+
+
+def show_dashboard(df):
+    """The Dashboard view: filters in the sidebar and three tabs."""
+    start, end, sites, topics, keyword = sidebar_filters(df)
+    chosen = filter_choices(df, sites, topics, keyword)
+    period = filter_dates(chosen, start, end)
+    sidebar_footer(df, period)
+    documentation, slides = st.sidebar.columns(2)
+    documentation.button("Documentation", icon=":material/menu_book:", width="stretch",
+                         on_click=set_view, args=("documentation",))
+    slides.button("Slides", icon=":material/slideshow:", width="stretch",
+                  on_click=set_view, args=("slides",))
+
+    show_header(df)
+    overview, explore, email = st.tabs([
+        ":material/dashboard: Overview", ":material/table_view: Explore", ":material/mail: Weekly email preview",
+    ])
+    with overview:
+        show_overview(period, chosen, start, end)
+    with explore:
+        show_explorer(period)
+    with email:
+        show_email_preview(period, start, end)
 
 
 def main():
-    """Load the data, read the filters and draw the four tabs."""
+    """Load the data, then draw the dashboard, the documentation or the slides
+    (the last two open from buttons at the bottom of the sidebar)."""
     st.markdown(CSS, unsafe_allow_html=True)
     if not PARQUET_PATH.exists():
         st.info("No data yet. Run `python src/collect.py` first, then refresh this page.")
@@ -492,24 +567,13 @@ def main():
         st.info("The data file is empty. Run `python src/collect.py` first, then refresh this page.")
         st.stop()
 
-    start, end, sites, topics, keyword = sidebar_filters(df)
-    chosen = filter_choices(df, sites, topics, keyword)
-    period = filter_dates(chosen, start, end)
-    sidebar_footer(df, period)
-
-    show_header(df)
-    overview, explore, email, docs = st.tabs([
-        ":material/dashboard: Overview", ":material/table_view: Explore", ":material/mail: Weekly email preview",
-        ":material/menu_book: Documentation",
-    ])
-    with overview:
-        show_overview(period, chosen, start, end)
-    with explore:
-        show_explorer(period)
-    with email:
-        show_email_preview(period, start, end)
-    with docs:
-        show_documentation(df)
+    view = st.session_state.get("view")
+    if view == "slides":
+        show_slides(df)
+    elif view == "documentation":
+        show_documentation()
+    else:
+        show_dashboard(df)
 
 
 main()

@@ -1,8 +1,8 @@
-"""The project documentation as a list of slides, shown in the dashboard's Documentation tab.
+"""The project documentation as slides, opened from the "Slides" button in the dashboard's sidebar.
 
 The slides follow the six phases of the data lifecycle: Collect, Store, Clean, Analyze,
-Share results, Decide. Each slide is a dict with a title, a Markdown body and, optionally,
-its phase and a diagram (Graphviz DOT). The slide with "live": True gets its body from the
+Share results, Decide. Each slide is a dict with a section, a title, a Markdown body and,
+optionally, a diagram (Graphviz DOT). The slide with "live": True gets its body from the
 current data. slides_markdown() joins all slides into one Markdown file, ready to turn into
 a PowerPoint (e.g. paste slide by slide, or run: pandoc slides.md -o slides.pptx).
 """
@@ -49,17 +49,20 @@ def topics_table():
 
 
 SLIDES = [
-    # ---------- Introduction ----------
+    # ---------- Part 1: Problem and solution ----------
     {
+        "section": "Problem and solution",
         "title": "Rwanda News Headlines Tracker",
         "body": (
-            "**What is Rwanda talking about this week?**\n\n"
+            "**Which topics dominate Rwanda's news, week by week?**\n\n"
             "An automatic system that collects headlines from Rwandan news sites twice a day, "
             "tags them by topic, and sends a weekly summary email.\n\n"
-            "Group project · *Big Data Analytics with Python* · AIMS Rwanda"
+            "Group project · *Big Data Analytics with Python* · AIMS Rwanda\n\n"
+            "**Team:** Name 1 · Name 2 · Name 3 · Name 4 · Name 5"
         ),
     },
     {
+        "section": "Problem and solution",
         "title": "Problem statement",
         "body": (
             "A policy research institute in Kigali needs to know, **week by week, which topics dominate "
@@ -75,7 +78,24 @@ SLIDES = [
         ),
     },
     {
-        "title": "The six phases of the data lifecycle",
+        "section": "Problem and solution",
+        "title": "Objectives",
+        "body": (
+            "**Main objective:** replace the weekly manual reading with an automatic, reliable and "
+            "checkable picture of what Rwanda's news is about.\n\n"
+            "**Specific objectives**\n"
+            "1. **Collect** headlines from several Rwandan news sites (English and Kinyarwanda) "
+            "automatically, twice a day, respecting the sites' rules.\n"
+            "2. **Store** every article once, with its link and date, to build a history that can be checked.\n"
+            "3. **Clean** the data: plain-text summaries, one time zone (Kigali), no duplicates or adverts.\n"
+            "4. **Analyze** it: tag each article with topics and count the same story once, even across languages.\n"
+            "5. **Share** the results every week by email and at any time in a dashboard.\n"
+            "6. Help the institute **decide** which topics to follow, from evidence instead of one person's reading."
+        ),
+    },
+    {
+        "section": "Problem and solution",
+        "title": "Our solution: the six phases of the data lifecycle",
         "body": (
             "| Phase | What we do | Tools |\n|---|---|---|\n"
             "| **1. Collect** | Read the RSS feeds of 3 sites, twice a day, politely | `requests`, `feedparser`, "
@@ -93,6 +113,7 @@ SLIDES = [
         ),
     },
     {
+        "section": "Problem and solution",
         "title": "Architecture: where each phase happens",
         "diagram": PIPELINE_DOT,
         "body": (
@@ -106,44 +127,91 @@ SLIDES = [
             "(duplicates, adverts) runs when saving."
         ),
     },
-    # ---------- 1. Collect ----------
+    # ---------- Phase 1: Collect ----------
     {
-        "phase": "Collect",
+        "section": "Collect",
+        "title": "Collect: overview",
+        "body": (
+            "| | |\n|---|---|\n"
+            "| **Goal** | Get every new headline from Rwandan news sites, automatically and politely |\n"
+            "| **Input** | The RSS feeds of 3 news sites |\n"
+            "| **Output** | A list of articles (headline, date, section, author, link, summary) passed on to be "
+            "cleaned and stored |\n"
+            "| **When** | Twice a day: 07:00 and 19:00 Kigali time |\n"
+            "| **Tools** | `requests`, `feedparser`, `urllib.robotparser`, `time`, GitHub Actions |\n"
+            "| **Code** | `src/collect.py`: `collect_all()`, `allowed_by_robots()`, `fetch_feed()`; "
+            "`.github/workflows/collect.yml` |\n\n"
+            "**Why RSS and not web scraping?** A feed is made by the site *to be read by programs*: "
+            "it is structured, small, stable, and much kinder to the site's servers than downloading web pages."
+        ),
+    },
+    {
+        "section": "Collect",
         "title": "Where the data comes from",
         "body": (
             feeds_table() + "\n\n"
-            "- We use **RSS feeds**, not web scraping: structured, small and kinder to the sites.\n"
-            "- Also tried: Kigali Today (its feed has no dates) and IGIHE (no feed found).\n"
-            "- Each feed lists the site's latest ~10 articles: headline, date, section, author, link, summary."
+            "- **Two languages:** English and Kinyarwanda, so we see more of Rwanda's news than an "
+            "English-only reading.\n"
+            "- **Also tried:** Kigali Today (its feed has no dates) and IGIHE (no feed found), so they were left out.\n"
+            "- Each feed lists the site's **latest ~10 articles**."
         ),
     },
     {
-        "phase": "Collect",
-        "title": "Collecting politely",
+        "section": "Collect",
+        "title": "How we collect, step by step",
         "body": (
-            "| Tool | Job |\n|---|---|\n"
-            "| `urllib.robotparser` | Read the site's **`robots.txt`** and check we are allowed to read the feed |\n"
-            f"| `requests` | Download the feed, with a **User-Agent** that says who we are and a **{TIMEOUT} s timeout** |\n"
-            "| `feedparser` | Turn the feed's XML into Python objects (one per article) |\n"
-            f"| `time.sleep` | Pause **{PAUSE_SECONDS} s** between two sites |\n\n"
-            "- If one site fails (timeout, 403, no internet), the error is logged and "
-            "**the other sites are still collected**.\n"
-            "- We never open the article pages and never read the full article text."
+            "For each site, `collect_all()` does:\n\n"
+            "| Step | What happens | Tool |\n|---|---|---|\n"
+            f"| 1. Wait | Pause **{PAUSE_SECONDS} s** between two sites, so we never hit servers quickly | `time.sleep` |\n"
+            "| 2. Ask permission | Read the site's **`robots.txt`** and check our program is allowed to read the feed | "
+            "`urllib.robotparser` |\n"
+            "| 3. Download | Get the feed with a **User-Agent** that says who we are "
+            f"(\"AIMS-Rwanda-HeadlineTracker… student project\") and a **{TIMEOUT} s timeout** | `requests` |\n"
+            "| 4. Read | Turn the feed's XML into Python objects, one per article | `feedparser` |\n"
+            "| 5. Pass on | Each article goes to the Clean phase (`clean_entry()`) | Python |\n\n"
+            "**If a site fails** (timeout, error 403/404/500, no internet), the error is logged and "
+            "**the other sites are still collected**: one broken site never stops the run."
         ),
     },
     {
-        "phase": "Collect",
-        "title": "Collecting automatically: GitHub Actions",
+        "section": "Collect",
+        "title": "What we receive: one raw feed item",
+        "body": (
+            "This is what one article looks like inside the feed (shortened and simplified):\n"
+            "```xml\n"
+            "<item>\n"
+            "  <title>Egypt's Salma Tammam crowned Africa's Business Heroes 2026 champion</title>\n"
+            "  <link>https://www.ktpress.rw/2026/12/...</link>\n"
+            "  <dc:creator>KT Press Staff Writer</dc:creator>\n"
+            "  <pubDate>Wed, 02 Dec 2026 19:02:39 +0000</pubDate>\n"
+            "  <category>big-story</category>\n"
+            "  <category>Business</category>\n"
+            "  <description><![CDATA[<p>Egyptian entrepreneur Dr. Salma Tammam ...</p>\n"
+            "    <p>The post Egypt's Salma Tammam ... appeared first on KT PRESS.</p>]]></description>\n"
+            "  <content:encoded>... the full article ...</content:encoded>\n"
+            "</item>\n"
+            "```\n"
+            "It is **not ready to use**: the date is text in UTC, the summary is HTML with a credit line, "
+            "*big-story* is a layout label, not a section, and the full article is there but **must not be kept**. "
+            "Fixing this is the job of the next phases."
+        ),
+    },
+    {
+        "section": "Collect",
+        "title": "When we collect: GitHub Actions",
         "body": (
             "| Workflow | When (Kigali) | cron (UTC) | What it does |\n|---|---|---|---|\n"
             "| `collect.yml` | 07:00 and 19:00 daily | `0 5,17 * * *` | run `collect.py`, commit the data back |\n\n"
-            "- GitHub's cron is in **UTC**; Kigali is UTC+2, so we subtract 2 hours.\n"
-            "- Why not cron on a laptop? No computer has to stay switched on; it is free and every run is logged."
+            "- **GitHub Actions** runs our script on GitHub's own computers, on a schedule.\n"
+            "- GitHub's cron is in **UTC**; Kigali is UTC+2, so we subtract 2 hours (07:00 Kigali = 05:00 UTC).\n"
+            "- **Why twice a day?** Each feed only shows ~10 articles; collecting often means fewer are missed.\n"
+            "- **Why not cron on a laptop?** No computer has to stay switched on; it is free and every run is logged.\n"
+            "- We can also start it by hand: *Actions → Collect headlines → Run workflow*."
         ),
     },
     # ---------- 2. Store ----------
     {
-        "phase": "Store",
+        "section": "Store",
         "title": "One data file, kept in two formats",
         "body": (
             "All articles go into **`outputs/headlines.parquet`**, with a copy in **`outputs/headlines.csv`**.\n\n"
@@ -157,7 +225,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Store",
+        "section": "Store",
         "title": "What one row looks like",
         "body": (
             "| Column | Example |\n|---|---|\n"
@@ -174,7 +242,7 @@ SLIDES = [
     },
     # ---------- 3. Clean ----------
     {
-        "phase": "Clean",
+        "section": "Clean",
         "title": "Cleaning each article",
         "body": (
             "| Field | Raw from the feed | After cleaning | Tool |\n|---|---|---|---|\n"
@@ -190,7 +258,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Clean",
+        "section": "Clean",
         "title": "BeautifulSoup: removing the HTML",
         "body": (
             "**Problem:** the feed's summary is web-page code, not plain text.\n\n"
@@ -207,7 +275,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Clean",
+        "section": "Clean",
         "title": "re: cutting the summary to two sentences",
         "body": (
             "`re` (regular expressions, built into Python) describes **patterns** in text.\n\n"
@@ -221,7 +289,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Clean",
+        "section": "Clean",
         "title": "email.utils and zoneinfo: one clock for all dates",
         "body": (
             "**Problem 1:** feeds write dates as text, e.g. `Wed, 02 Dec 2026 19:02:39 +0000`. "
@@ -240,7 +308,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Clean",
+        "section": "Clean",
         "title": "pandas drop_duplicates: each article saved once",
         "body": (
             "**Problem:** each feed shows its latest ~10 articles, and we collect twice a day, "
@@ -261,7 +329,7 @@ SLIDES = [
     },
     # ---------- 4. Analyze ----------
     {
-        "phase": "Analyze",
+        "section": "Analyze",
         "title": "Tagging topics",
         "body": (
             topics_table() + "\n\n"
@@ -272,7 +340,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Analyze",
+        "section": "Analyze",
         "title": "The same story on two sites",
         "body": (
             "Two articles are the **same story** when:\n"
@@ -287,7 +355,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Analyze",
+        "section": "Analyze",
         "title": "Counting topics and words",
         "body": (
             "| Function | What it computes | Tools |\n|---|---|---|\n"
@@ -301,14 +369,14 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Analyze",
+        "section": "Analyze",
         "title": "The data so far",
         "live": True,
         "body": "*(Filled in from the current data when the dashboard runs.)*",
     },
     # ---------- 5. Share results ----------
     {
-        "phase": "Share results",
+        "section": "Share results",
         "title": "The weekly email",
         "body": (
             "Every **Monday at 08:00** (Kigali), GitHub Actions runs `send_email.py` "
@@ -324,7 +392,7 @@ SLIDES = [
         ),
     },
     {
-        "phase": "Share results",
+        "section": "Share results",
         "title": "The dashboard",
         "body": (
             "Built with **Streamlit** (web page in Python) and **Plotly** (interactive charts). "
@@ -338,7 +406,7 @@ SLIDES = [
     },
     # ---------- 6. Decide ----------
     {
-        "phase": "Decide",
+        "section": "Decide",
         "title": "From results to decisions",
         "body": (
             "The tracker does not decide by itself: it gives the **research institute** the evidence, "
@@ -355,6 +423,7 @@ SLIDES = [
     },
     # ---------- Wrap-up ----------
     {
+        "section": "Conclusion",
         "title": "Testing",
         "body": (
             "12 automated tests (`pytest`), run on GitHub after every push (`tests.yml`). They check:\n"
@@ -364,6 +433,7 @@ SLIDES = [
         ),
     },
     {
+        "section": "Conclusion",
         "title": "Data and ethics",
         "body": (
             "- We store only the **headline, a summary of at most two sentences and the link**.\n"
@@ -373,6 +443,7 @@ SLIDES = [
         ),
     },
     {
+        "section": "Conclusion",
         "title": "Limitations and next steps",
         "body": (
             "**Limitations**\n"
@@ -389,11 +460,12 @@ SLIDES = [
 ]
 
 
-def phase_label(slide):
-    """'Phase 3 of 6 · Clean' for a slide in a phase, or '' for an intro or wrap-up slide."""
-    if "phase" not in slide:
-        return ""
-    return f"Phase {PHASES.index(slide['phase']) + 1} of {len(PHASES)} · {slide['phase']}"
+def slide_label(slide):
+    """'Phase 3 of 6 · Clean' for a slide in a phase, the section name otherwise, or ''."""
+    section = slide.get("section", "")
+    if section in PHASES:
+        return f"Phase {PHASES.index(section) + 1} of {len(PHASES)} · {section}"
+    return section
 
 
 def with_live_numbers(live_numbers):
@@ -405,7 +477,7 @@ def slides_markdown(live_numbers):
     """All slides as one Markdown file, one slide per section, separated by '---'."""
     parts = []
     for slide in with_live_numbers(live_numbers):
-        label = phase_label(slide)
+        label = slide_label(slide)
         text = f"# {slide['title']}\n\n" + (f"*{label}*\n\n" if label else "") + slide["body"]
         if "diagram" in slide:
             text += "\n\n*(Diagram: see this slide in the dashboard.)*"
