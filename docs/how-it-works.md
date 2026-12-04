@@ -32,6 +32,21 @@ Three scripts, one data file in the middle:
 `send_email.py` and `app.py` **never contact the news sites**. They only read the
 Parquet file. Only `collect.py` talks to the internet.
 
+### The six phases of the data lifecycle
+
+| Phase | Where in the code | Tools |
+|---|---|---|
+| 1. Collect | `collect_all()`, `fetch_feed()`, `allowed_by_robots()` (section 2.1); `collect.yml` | `requests`, `feedparser`, `urllib.robotparser`, GitHub Actions |
+| 2. Store | `save_articles()` (section 2.3), data file (section 3) | `pandas`, Parquet (`pyarrow`), CSV, Git |
+| 3. Clean | `clean_entry()`, `make_summary()`, `to_kigali_time()` (section 2.2), `drop_duplicates` (2.3) | `BeautifulSoup`, `re`, `email.utils`, `zoneinfo`, `pandas` |
+| 4. Analyze | `tag_topics()` (2.2), `find_same_stories()` (2.4), `topic_counts()`, `top_words()` (section 4) | `re`, Jaccard similarity, `pandas`, `collections.Counter` |
+| 5. Share results | `send_email.py` (section 4), `app.py` (section 5) | `smtplib` + Gmail, `streamlit`, `plotly` |
+| 6. Decide | the institute reads the email and the dashboard | dashboard filters and key findings |
+
+In the code, each article is cleaned as it arrives (`clean_entry()`), **before** it is
+stored, so raw messy data is never kept. A second clean-up (duplicates, adverts) runs
+when saving. The dashboard's Documentation tab presents the project phase by phase.
+
 ## 2. `collect.py`: from feed to table
 
 `main()` calls two functions: `collect_all()`, then `save_articles()`.
@@ -181,8 +196,8 @@ something. So:
      headlines grouped by topic.
    - **Weekly email preview**: calls the **same** `build_email_html()` and
      `build_email_body()` from `send_email.py`, so the preview is exactly what is sent.
-   - **Documentation**: the whole project as numbered slides (content in
-     `src/documentation.py`), with a live "data so far" slide and a Markdown download
+   - **Documentation**: the whole project as numbered slides grouped by the six
+     phases (content in `src/documentation.py`), with a live "data so far" slide and a Markdown download
      to build the presentation from.
 
 The dashboard imports its numbers from `send_email.py` (`topic_counts`, `top_words`,

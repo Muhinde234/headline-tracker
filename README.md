@@ -8,9 +8,11 @@ The project follows the [World Bank project template](https://github.com/worldba
 
 ## The problem
 
-A policy research institute in Kigali wants to know what Rwanda is talking about each
-week: agriculture, health, exams…? Today an intern reads the news sites by hand every
-Friday. This project does that work automatically.
+A policy research institute in Kigali needs to know, week by week, which topics dominate
+Rwanda's news, such as agriculture, health or education. Today an intern reads the news
+sites by hand once a week and writes a summary note. This is slow, depends on one person,
+misses articles, and can't be checked or compared over time. This project does that work
+automatically.
 
 ## What it does
 

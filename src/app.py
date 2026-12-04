@@ -10,7 +10,7 @@ import plotly.express as px
 import streamlit as st
 
 from collect import KIGALI, PARQUET_PATH, TOPICS
-from documentation import SLIDES, slides_markdown
+from documentation import phase_label, slides_markdown, with_live_numbers
 from send_email import (
     ACCENT, TOPIC_COLORS, articles_for_topic, build_email_body, build_email_html,
     build_subject, other_sites, top_words, topic_counts, unique_stories,
@@ -453,7 +453,8 @@ def live_numbers(df):
 def show_slide(number, total, slide):
     """One slide: a numbered title, an optional diagram and the Markdown body, in a card."""
     with st.container(border=True):
-        st.caption(f"Slide {number} of {total}")
+        label = phase_label(slide)
+        st.caption(f"Slide {number} of {total}" + (f" · {label}" if label else ""))
         st.markdown(
             f'<div class="slide-title"><span class="slide-number">{number}</span>{slide["title"]}</div>',
             unsafe_allow_html=True,
@@ -466,10 +467,10 @@ def show_slide(number, total, slide):
 def show_documentation(df):
     """The Documentation tab: the whole project as slides, ready to become a PowerPoint."""
     numbers = live_numbers(df)
-    slides = list(SLIDES)
-    slides.insert(-2, {"title": "The data so far", "body": numbers})
+    slides = with_live_numbers(numbers)
     st.caption(
-        "The whole project, one card per slide. Download it as Markdown to build the "
+        "The whole project, one card per slide, following the six phases of the data lifecycle: "
+        "Collect, Store, Clean, Analyze, Share results, Decide. Download it as Markdown to build the "
         "PowerPoint (e.g. `pandoc slides.md -o slides.pptx`, or copy slide by slide)."
     )
     st.download_button(
