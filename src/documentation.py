@@ -414,7 +414,8 @@ SLIDES = [
             "*what* is the news about, *when* is it published, *who* publishes it.\n"
             "- **Explore:** the full table with links, a CSV download, headlines by topic.\n"
             "- **Weekly email preview:** the email exactly as it is sent.\n"
-            "- **Documentation:** these slides."
+            "- **Documentation:** the project's written documentation (overview, code walkthrough, methodology).\n"
+            "- **Slides** (button at the bottom of the sidebar): this presentation."
         ),
     },
     # ---------- 6. Decide ----------
